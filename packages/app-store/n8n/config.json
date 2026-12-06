@@ -1,0 +1,21 @@
+{
+  "/*": "Don't modify slug - If required, do it using cli edit command",
+  "name": "n8n",
+  "slug": "n8n",
+  "type": "n8n_automation",
+  "logo": "icon.svg",
+  "url": "https://n8n.io",
+  "variant": "automation",
+  "categories": [
+    "automation"
+  ],
+  "publisher": "Calla",
+  "email": "support@studiko.app",
+  "description": "Automate without limits. The workflow automation platform that doesn't box you in, that you never outgrow",
+  "__createdUsingCli": true,
+  "isOAuth": false,
+  "externalLink": {
+    "url": "https://n8n.io/integrations/cal-trigger/",
+    "newTab": true
+  }
+}

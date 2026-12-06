@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Calla">
+  <rect width="48" height="48" rx="11" fill="#FFFFFF"/>
+  <rect x="10" y="12" width="28" height="26" rx="5" fill="#2B4BD8"/>
+  <path d="M10 19h28" stroke="#4C68E0" stroke-width="2"/>
+  <path d="M17 9v6M31 9v6" stroke="#2B4BD8" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="18" cy="26" r="2" fill="#8EA2EC"/><circle cx="24" cy="26" r="2" fill="#8EA2EC"/>
+  <circle cx="30" cy="26" r="2" fill="#FFFFFF"/>
+  <circle cx="18" cy="32" r="2" fill="#8EA2EC"/><circle cx="24" cy="32" r="2" fill="#8EA2EC"/>
+</svg>

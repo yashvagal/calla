@@ -1,0 +1,66 @@
+# Builds Calla's Arm image on a GitHub-hosted arm64 runner and pushes it to GitHub Container Registry
+# (ghcr.io/yashvagal/calla). This repository is public, so standard runners and public packages cost nothing.
+# The server pulls :latest. No repository secrets are needed: the workflow's own GITHUB_TOKEN pushes the image.
+name: image
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "specs/**", "agents/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'yashvagal/calla'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          docker system prune -af || true
+          df -h /
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ghcr.io/yashvagal/calla:latest
+            ghcr.io/yashvagal/calla:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # Brand values are placeholders swapped at container start (scripts/start.sh), so the
+          # same image runs any brand.
+          build-args: |
+            NEXT_PUBLIC_WEBAPP_URL=http://localhost:3000
+            NEXT_PUBLIC_APP_NAME=__BRAND_APP_NAME__
+            NEXT_PUBLIC_COMPANY_NAME=__BRAND_COMPANY_NAME__
+            NEXT_PUBLIC_SUPPORT_MAIL_ADDRESS=brand-support@placeholder.invalid
+            NEXT_PUBLIC_DEFAULT_BRAND_COLOR=#29292b
+            CALCOM_TELEMETRY_DISABLED=1
+            MAX_OLD_SPACE_SIZE=6144
+          labels: |
+            org.opencontainers.image.source=https://github.com/yashvagal/calla
+            org.opencontainers.image.licenses=MIT
