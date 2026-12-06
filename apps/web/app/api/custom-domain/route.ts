@@ -2,6 +2,7 @@ import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
 import type { CustomDomainOwner } from "@calcom/features/custom-domains/repositories/CustomDomainRepository";
 import { getCustomDomainService } from "@calcom/features/custom-domains/lib/getCustomDomainService";
 import { PermissionCheckService } from "@calcom/features/membership/services/PermissionCheckService";
+import { getPlanService } from "@calcom/features/plans/lib/getPlanService";
 import { checkRateLimitAndThrowError } from "@calcom/lib/checkRateLimitAndThrowError";
 import { MembershipRole } from "@calcom/prisma/enums";
 import { buildLegacyRequest } from "@lib/buildLegacyCtx";
@@ -37,13 +38,14 @@ async function getHandler(request: NextRequest) {
   if (caller instanceof NextResponse) return caller;
   const service = getCustomDomainService();
   if (!service.isEnabled()) return NextResponse.json({ enabled: false, domain: null });
+  const paid = await getPlanService().hasPaidPlan(caller.owner);
   const current = await service.get(caller.owner);
   // Only pending domains need a Cloudflare round trip; active ones are re-checked when the owner asks.
   const domain =
     current && (current.status === "PENDING" || request.nextUrl.searchParams.has("check"))
       ? await service.refresh(caller.owner)
       : current;
-  return NextResponse.json({ enabled: true, domain });
+  return NextResponse.json({ enabled: true, paid, domain });
 }
 
 async function postHandler(request: NextRequest) {
@@ -52,8 +54,16 @@ async function postHandler(request: NextRequest) {
   const caller = await resolveOwner(parsed.data.teamId);
   if (caller instanceof NextResponse) return caller;
   await checkRateLimitAndThrowError({ rateLimitingType: "core", identifier: `custom-domain:add:${caller.userId}` });
+  // Custom domains are a paid feature (Yash, Dec 5). Only adding is gated: a domain that is already live
+  // keeps working, and a lapsed plan already pauses bookings on its own.
+  if (!(await getPlanService().hasPaidPlan(caller.owner))) {
+    return NextResponse.json(
+      { message: "Custom domains come with a paid plan. Choose a plan in Billing, then connect your domain." },
+      { status: 403 }
+    );
+  }
   const domain = await getCustomDomainService().add(caller.owner, parsed.data.hostname);
-  return NextResponse.json({ enabled: true, domain });
+  return NextResponse.json({ enabled: true, paid: true, domain });
 }
 
 async function deleteHandler(request: NextRequest) {

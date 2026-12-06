@@ -160,6 +160,15 @@ export class PlanService {
     };
   }
 
+  // Paid-only features (custom domains, Yash Dec 5) need a plan someone pays for, or a comped account.
+  // A free trial does not count; a failed renewal still counts during its grace week.
+  async hasPaidPlan(owner: PlanOwner, now: Date = new Date()): Promise<boolean> {
+    const state = await this.getState(owner, now);
+    if (!state.billingEnabled || state.comped) return true;
+    if (state.status === "ACTIVE") return true;
+    return state.status === "PAST_DUE" && state.canAcceptBookings;
+  }
+
   // Team events bill the team; personal events bill the owner.
   async canEventAcceptBookings(event: { teamId: number | null; ownerId: number | null }, now?: Date) {
     if (!this.billingEnabled) return true;
