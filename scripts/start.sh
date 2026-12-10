@@ -18,6 +18,7 @@ if [ -n "${BRAND:-}" ] && [ -d "apps/web/public/brands/${BRAND}" ]; then
 fi
 
 scripts/wait-for-it.sh ${DATABASE_HOST} -- echo "database is up"
-npx prisma migrate deploy --schema /calcom/packages/prisma/schema.prisma
-npx ts-node --transpile-only /calcom/scripts/seed-app-store.ts
-yarn start
+/calcom/prisma-cli/node_modules/.bin/prisma migrate deploy --schema /calcom/packages/prisma/schema.prisma
+node /calcom/scripts/seed-app-store.js
+# Standalone server. HOSTNAME is the container id under Docker, so bind to every address instead.
+HOSTNAME=0.0.0.0 PORT="${PORT:-3000}" exec node apps/web/server.js
