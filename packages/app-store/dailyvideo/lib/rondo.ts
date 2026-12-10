@@ -23,8 +23,8 @@ export function callaRoomCode(uid: string): string {
   let code = "";
   let buffer = 0;
   let bits = 0;
-  for (const byte of digest) {
-    buffer = (buffer << 8) | byte;
+  for (let i = 0; i < digest.length; i++) {
+    buffer = (buffer << 8) | digest[i];
     bits += 8;
     while (bits >= 5 && code.length < 12) {
       code += BASE32[(buffer >> (bits - 5)) & 31];
