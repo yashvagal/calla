@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import type { CalendarEvent } from "@calcom/types/Calendar";
 
-import { getRichDescription, getUserFieldsResponses } from "./CalEventParser";
+import {
+  getRichDescription,
+  getUserFieldsResponses,
+  getVideoCallPassword,
+  getVideoCallUrlFromCalEvent,
+} from "./CalEventParser";
 
 describe("getRichDescription", () => {
   const t = ((key: string, _args?: Record<string, unknown>) => key) as TFunction;
@@ -93,10 +98,7 @@ describe("getUserFieldsResponses", () => {
     // When an optional booking question is left unanswered, customInputs may store null
     // for that field. Before the fix, null coerced to the string "null" in the template
     // literal, polluting the calendar event description.
-    const result = getUserFieldsResponses(
-      { customInputs: { "Phone Number": null, Name: "Alice" } },
-      t
-    );
+    const result = getUserFieldsResponses({ customInputs: { "Phone Number": null, Name: "Alice" } }, t);
 
     expect(result).not.toContain("null");
     expect(result).toContain("Name");
@@ -104,13 +106,33 @@ describe("getUserFieldsResponses", () => {
   });
 
   it("does not render empty string values for booking questions", () => {
-    const result = getUserFieldsResponses(
-      { customInputs: { "Phone Number": "", Name: "Bob" } },
-      t
-    );
+    const result = getUserFieldsResponses({ customInputs: { "Phone Number": "", Name: "Bob" } }, t);
 
     expect(result).not.toContain("Phone Number");
     expect(result).toContain("Name");
     expect(result).toContain("Bob");
+  });
+});
+
+describe("getVideoCallUrlFromCalEvent for Calla Video on Rondo", () => {
+  const rondoRoom = "https://rondo.studiko.app/r/c-zqd3kibzzff3";
+
+  it("links a Rondo room rebuilt from a daily_video reference to the room itself", () => {
+    const calEvent = { uid: "test-uid-123", videoCallData: { type: "daily_video", url: rondoRoom } };
+    expect(getVideoCallUrlFromCalEvent(calEvent)).toBe(rondoRoom);
+  });
+
+  it("still links a Daily room to the Calla Video page", () => {
+    const calEvent = {
+      uid: "test-uid-123",
+      videoCallData: { type: "daily_video", url: "https://calla.daily.co/abc123" },
+    };
+    expect(getVideoCallUrlFromCalEvent(calEvent)).toMatch(/\/video\/[^/]+$/);
+  });
+
+  it("shows no password for a Rondo room", () => {
+    expect(
+      getVideoCallPassword({ type: "daily_video", id: "c-zqd3kibzzff3", password: "", url: rondoRoom })
+    ).toBe("");
   });
 });

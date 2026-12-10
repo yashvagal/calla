@@ -616,8 +616,14 @@ export const getCancellationReason = (t: TFunction, cancellationReason?: string 
   return `${t("cancellation_reason")}:\n${sanitized}`;
 };
 
+// Calla Video rooms on Rondo keep the daily_video reference type (it comes from the app's credential), but
+// their link is the Rondo room itself (".../r/c-" + 12 base32 characters), never the Daily /video/<uid> page.
+const RONDO_ROOM_PATH = /\/r\/c-[a-z2-7]{12}$/;
+
+export const isRondoRoomUrl = (url?: string | null): url is string => !!url && RONDO_ROOM_PATH.test(url);
+
 export const isDailyVideoCall = (videoCallData?: VideoCallData): boolean => {
-  return videoCallData?.type === "daily_video";
+  return videoCallData?.type === "daily_video" && !isRondoRoomUrl(videoCallData?.url);
 };
 
 export const getPublicVideoCallUrl = (uid?: string | null): string => {
@@ -631,7 +637,7 @@ export const getVideoCallUrlFromCalEvent = (calEvent: {
   uid?: string | null;
 }): string => {
   if (calEvent.videoCallData) {
-    if (calEvent.videoCallData.type === "daily_video") {
+    if (calEvent.videoCallData.type === "daily_video" && !isRondoRoomUrl(calEvent.videoCallData.url)) {
       return getPublicVideoCallUrl(calEvent.uid);
     }
     return calEvent.videoCallData.url ?? "";

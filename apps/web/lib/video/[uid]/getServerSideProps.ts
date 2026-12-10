@@ -1,3 +1,4 @@
+import { getRondoUrl } from "@calcom/app-store/dailyvideo/lib/rondo";
 import {
   generateGuestMeetingTokenFromOwnerMeetingToken,
   setEnableRecordingUIAndUserIdForOrganizer,
@@ -8,6 +9,7 @@ import { BookingRepository } from "@calcom/features/bookings/repositories/Bookin
 import { EventTypeRepository } from "@calcom/features/eventtypes/repositories/eventTypeRepository";
 import { getCalVideoReference } from "@calcom/features/get-cal-video-reference";
 import { UserRepository } from "@calcom/features/users/repositories/UserRepository";
+import { isRondoRoomUrl } from "@calcom/lib/CalEventParser";
 import { CAL_VIDEO_MEETING_LINK_FOR_TESTING } from "@calcom/lib/constants";
 import { isENVDev } from "@calcom/lib/env";
 import prisma from "@calcom/prisma";
@@ -143,6 +145,13 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
     };
   }
 
+  // A Calla Video room on Rondo: send links that still point here to the room itself.
+  const meetingUrl = booking.references[0].meetingUrl;
+  const rondoUrl = getRondoUrl();
+  if (rondoUrl && isRondoRoomUrl(meetingUrl) && meetingUrl.startsWith(`${rondoUrl}/`)) {
+    return { redirect: { destination: meetingUrl, permanent: false } };
+  }
+
   const hasTeamPlan = booking.user?.id
     ? await prisma.membership.findFirst({
         where: {
@@ -165,7 +174,9 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
       ).profile
     : null;
 
-  const organizationRepository = { findCalVideoLogoByOrgId: async (_args: { id: number }) => null as string | null };
+  const organizationRepository = {
+    findCalVideoLogoByOrgId: async (_args: { id: number }) => null as string | null,
+  };
 
   const calVideoLogo = profile?.organization
     ? await organizationRepository.findCalVideoLogoByOrgId({ id: profile.organization.id })
