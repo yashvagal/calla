@@ -21,6 +21,7 @@ import {
 } from "../zod";
 import type { TSubmitBatchProcessorJobRes, TGetTranscriptAccessLink, batchProcessorBody } from "../zod";
 import { fetcher } from "./dailyApiFetcher";
+import { getRondoUrl, RondoVideoApiAdapter } from "./rondo";
 import {
   dailyReturnTypeSchema,
   getTranscripts,
@@ -518,4 +519,9 @@ const DailyVideoApiAdapter = (): VideoApiAdapter => {
   };
 };
 
-export default DailyVideoApiAdapter;
+const CallaVideoApiAdapter = (): VideoApiAdapter => {
+  const rondoUrl = getRondoUrl();
+  return rondoUrl ? RondoVideoApiAdapter(rondoUrl) : DailyVideoApiAdapter();
+};
+
+export default CallaVideoApiAdapter;

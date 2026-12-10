@@ -3,8 +3,10 @@ import type { AppMeta } from "@calcom/types/App";
 
 export const metadata = {
   name: "Calla Video",
-  description: "Calla Video is the built-in video call room, powered by Daily.co.",
-  installed: !!process.env.DAILY_API_KEY,
+  description: process.env.RONDO_URL
+    ? "Calla Video is the built-in video call room, powered by Rondo."
+    : "Calla Video is the built-in video call room, powered by Daily.co.",
+  installed: !!(process.env.RONDO_URL || process.env.DAILY_API_KEY),
   type: "daily_video",
   variant: "conferencing",
   url: "https://daily.co",

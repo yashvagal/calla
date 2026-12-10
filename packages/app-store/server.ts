@@ -4,7 +4,8 @@ import { enrichUserWithDelegationConferencingCredentialsWithoutOrgId } from "@ca
 import { defaultVideoAppCategories } from "@calcom/app-store/utils";
 import { prisma } from "@calcom/prisma";
 import type { Prisma } from "@calcom/prisma/client";
-import { AppCategories } from "@calcom/prisma/enums";
+import { AppCategories, MembershipRole } from "@calcom/prisma/enums";
+import { getRondoUrl, isRondoHostEmail } from "./dailyvideo/lib/rondo";
 import { PrismaCredentialRepository } from "./repositories/PrismaCredentialRepository";
 
 import getEnabledAppsFromCredentials from "./_utils/getEnabledAppsFromCredentials";
@@ -61,10 +62,10 @@ export async function getLocationGroupedOptions(
     });
   }
 
-  const credentialRepository = new PrismaCredentialRepository(prisma);  
-  const nonDelegationCredentials = await credentialRepository.findNonDelegationCredentialsByAppCategories({  
+  const credentialRepository = new PrismaCredentialRepository(prisma);
+  const nonDelegationCredentials = await credentialRepository.findNonDelegationCredentialsByAppCategories({
     idToSearchObject,
-    appCategories: defaultVideoAppCategories,  
+    appCategories: defaultVideoAppCategories,
   });
 
   let credentials;
@@ -80,12 +81,32 @@ export async function getLocationGroupedOptions(
     );
     credentials = allCredentials;
   } else {
-    credentials = nonDelegationCredentials;  
+    credentials = nonDelegationCredentials;
   }
 
   const integrations = await getEnabledAppsFromCredentials(credentials, { filterOnCredentials: true });
 
+  // With Rondo behind Calla Video, only organizers Rondo accepts as hosts may pick it; anyone else's
+  // guests would wait in a lobby nobody can open. A team qualifies through an owner or admin.
+  let canUseRondo = false;
+  if (getRondoUrl()) {
+    if (user) {
+      canUseRondo = isRondoHostEmail(user.email);
+    } else if ("teamId" in userOrTeamId) {
+      const admins = await prisma.membership.findMany({
+        where: {
+          teamId: userOrTeamId.teamId,
+          accepted: true,
+          role: { in: [MembershipRole.OWNER, MembershipRole.ADMIN] },
+        },
+        select: { user: { select: { email: true } } },
+      });
+      canUseRondo = admins.some((membership) => isRondoHostEmail(membership.user.email));
+    }
+  }
+
   integrations.forEach((app) => {
+    if (app.slug === "daily-video" && getRondoUrl() && !canUseRondo) return;
     // All apps that are labeled as a locationOption are video apps.
     if (app.locationOption) {
       // All apps that are labeled as a locationOption are video apps. Extract the secondary category if available
