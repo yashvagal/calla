@@ -51,7 +51,10 @@ async function createApp(
 
     // Only enable apps if they have valid keys (or don't require keys)
     const keysToValidate = (keys ?? foundApp?.keys) as Prisma.JsonValue | undefined;
-    const enabled = shouldEnableApp(dirName, keysToValidate);
+    // With RONDO_URL set, the video app makes Rondo rooms and needs no Daily key, so a start must not
+    // switch it off for lacking one; it keeps the admin's on/off choice instead (on when first seeded).
+    const isRondoVideo = dirName === "dailyvideo" && !!process.env.RONDO_URL;
+    const enabled = isRondoVideo ? (foundApp?.enabled ?? true) : shouldEnableApp(dirName, keysToValidate);
     const data = {
       slug,
       dirName,
