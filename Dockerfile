@@ -81,10 +81,11 @@ COPY scripts scripts
 RUN chmod +x scripts/*
 
 # The start-up seed as one plain JS file, so the runtime image needs no TypeScript or workspace sources.
-# Prisma and pg stay external and load from the standalone node_modules.
+# Only @prisma/client stays external (the standalone node_modules has its CommonJS runtime); pg and the Prisma
+# pg adapter are bundled because the standalone copy of the adapter is ESM only.
 RUN node -e "require('esbuild').buildSync({ entryPoints: ['scripts/seed-app-store.ts'], outfile: 'scripts/seed-app-store.js', \
   bundle: true, platform: 'node', target: 'node22', format: 'cjs', logLevel: 'warning', \
-  external: ['@prisma/client', '@prisma/adapter-pg', 'pg', 'pg-native'] })"
+  external: ['@prisma/client', 'pg-native', 'pg-cloudflare', 'cloudflare:sockets'] })"
 
 # Save value used during this build stage. If NEXT_PUBLIC_WEBAPP_URL and BUILT_NEXT_PUBLIC_WEBAPP_URL differ at
 # run-time, then start.sh will find/replace static values again.
