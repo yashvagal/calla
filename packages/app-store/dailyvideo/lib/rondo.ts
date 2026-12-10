@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import process from "node:process";
+import { prisma } from "@calcom/prisma";
+import { MembershipRole } from "@calcom/prisma/enums";
 import type { CalendarEvent } from "@calcom/types/Calendar";
 import type { PartialReference } from "@calcom/types/EventManager";
 import type { VideoApiAdapter, VideoCallData } from "@calcom/types/VideoApiAdapter";
@@ -51,17 +53,45 @@ export function isRondoHostEmail(
     .some((entry) => (entry.startsWith("@") ? address.endsWith(entry) : address === entry));
 }
 
+// The location picker hides Calla Video from everyone else, but Calla also falls back to it on its own
+// (no location, Meet without a Google calendar, dynamic group links). So the room is only handed out
+// when the organizer is a Rondo host, or the booking is for a team with a Rondo host as owner or admin.
+export async function canHostRondoRoom(event: Pick<CalendarEvent, "organizer" | "team">): Promise<boolean> {
+  if (isRondoHostEmail(event.organizer?.email)) return true;
+  const teamId = event.team?.id;
+  if (!teamId) return false;
+  const admins = await prisma.membership.findMany({
+    where: { teamId, accepted: true, role: { in: [MembershipRole.OWNER, MembershipRole.ADMIN] } },
+    select: { user: { select: { email: true } } },
+  });
+  return admins.some((membership) => isRondoHostEmail(membership.user.email));
+}
+
+async function rondoRoomForHost(
+  event: CalendarEvent,
+  baseUrl: string,
+  canHost: (event: CalendarEvent) => Promise<boolean>
+): Promise<VideoCallData> {
+  if (!(await canHost(event))) {
+    throw new Error("Calla Video rooms on Rondo are only for Rondo hosts");
+  }
+  return rondoRoomFor(event.uid, baseUrl);
+}
+
 export function rondoRoomFor(uid: string | null | undefined, baseUrl: string): VideoCallData {
   if (!uid) throw new Error("A Rondo room needs the booking uid");
   const code = callaRoomCode(uid);
   return { type: RONDO_VIDEO_TYPE, id: code, password: "", url: `${baseUrl}/r/${code}` };
 }
 
-export const RondoVideoApiAdapter = (baseUrl: string): VideoApiAdapter => ({
+export const RondoVideoApiAdapter = (
+  baseUrl: string,
+  canHost: (event: CalendarEvent) => Promise<boolean> = canHostRondoRoom
+): VideoApiAdapter => ({
   getAvailability: () => Promise.resolve([]),
-  createMeeting: async (event: CalendarEvent) => rondoRoomFor(event.uid, baseUrl),
+  createMeeting: async (event: CalendarEvent) => rondoRoomForHost(event, baseUrl, canHost),
   updateMeeting: async (_bookingRef: PartialReference, event: CalendarEvent) =>
-    rondoRoomFor(event.uid, baseUrl),
+    rondoRoomForHost(event, baseUrl, canHost),
   // Rondo rooms exist only while someone is in them, so there is nothing to delete.
   deleteMeeting: () => Promise.resolve(),
 });
