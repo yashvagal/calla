@@ -80,6 +80,12 @@ COPY --from=builder /calcom/packages/prisma/schema.prisma ./prisma/schema.prisma
 COPY scripts scripts
 RUN chmod +x scripts/*
 
+# The start-up seed as one plain JS file, so the runtime image needs no TypeScript or workspace sources.
+# Prisma and pg stay external and load from the standalone node_modules.
+RUN node -e "require('esbuild').buildSync({ entryPoints: ['scripts/seed-app-store.ts'], outfile: 'scripts/seed-app-store.js', \
+  bundle: true, platform: 'node', target: 'node22', format: 'cjs', logLevel: 'warning', \
+  external: ['@prisma/client', '@prisma/adapter-pg', 'pg', 'pg-native'] })"
+
 # Save value used during this build stage. If NEXT_PUBLIC_WEBAPP_URL and BUILT_NEXT_PUBLIC_WEBAPP_URL differ at
 # run-time, then start.sh will find/replace static values again.
 ENV NEXT_PUBLIC_WEBAPP_URL=$NEXT_PUBLIC_WEBAPP_URL \
@@ -87,14 +93,28 @@ ENV NEXT_PUBLIC_WEBAPP_URL=$NEXT_PUBLIC_WEBAPP_URL \
 
 RUN scripts/replace-placeholder.sh http://NEXT_PUBLIC_WEBAPP_URL_PLACEHOLDER ${NEXT_PUBLIC_WEBAPP_URL}
 
-# Lightweight runtime: slim base (about 1 GB smaller than node:22); openssl is needed by Prisma.
+# Lightweight runtime: slim base and only the standalone server; openssl is needed by Prisma.
 FROM node:22-slim AS runner
 
 WORKDIR /calcom
 
 RUN apt-get update && apt-get install -y --no-install-recommends netcat-openbsd wget openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder-two /calcom ./
+# Prisma's CLI, only for "migrate deploy" at start, in its own folder (the server itself needs no CLI).
+RUN npm install --prefix /calcom/prisma-cli --no-audit --no-fund prisma@6.16.1 && npm cache clean --force
+
+# Next.js standalone output: the server plus only the files it traced at build time, then its static
+# assets and public files. The full workspace and its node_modules stay in the build stages.
+COPY --from=builder-two /calcom/apps/web/.next/standalone ./
+COPY --from=builder-two /calcom/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder-two /calcom/apps/web/public ./apps/web/public
+COPY --from=builder-two /calcom/packages/prisma/schema.prisma ./packages/prisma/schema.prisma
+COPY --from=builder-two /calcom/packages/prisma/migrations ./packages/prisma/migrations
+COPY --from=builder-two /calcom/scripts ./scripts
+
+# Fail the build if the bundled seed can't load its modules from the standalone node_modules.
+RUN node -e "require('/calcom/scripts/seed-app-store.js')"
+
 ARG NEXT_PUBLIC_WEBAPP_URL=http://localhost:3000
 ENV NEXT_PUBLIC_WEBAPP_URL=$NEXT_PUBLIC_WEBAPP_URL \
   BUILT_NEXT_PUBLIC_WEBAPP_URL=$NEXT_PUBLIC_WEBAPP_URL
