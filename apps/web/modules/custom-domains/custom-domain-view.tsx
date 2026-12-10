@@ -19,6 +19,8 @@ interface DomainView {
 
 interface DomainResponse {
   enabled: boolean;
+  // Missing on older servers; treat that as allowed.
+  paid?: boolean;
   domain: DomainView | null;
   message?: string;
 }
@@ -71,6 +73,16 @@ export default function CustomDomainView({ teamId }: { teamId?: number }) {
   if (!state.enabled) return <p className="text-subtle text-sm">{t("custom_domain_unavailable")}</p>;
 
   const domain = state.domain;
+  if (!domain && state.paid === false) {
+    return (
+      <div className="border-subtle rounded-lg border p-4 sm:p-6">
+        <p className="text-default text-sm">{t("custom_domain_needs_plan")}</p>
+        <Button className="mt-4" href="/settings/my-account/billing">
+          {t("custom_domain_choose_plan")}
+        </Button>
+      </div>
+    );
+  }
   if (!domain) {
     return (
       <form

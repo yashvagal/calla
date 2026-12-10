@@ -4891,6 +4891,8 @@
   "custom_domain": "Custom domain",
   "custom_domain_description": "Show your booking pages on your own address, like book.yoursite.com.",
   "custom_domain_unavailable": "Custom domains aren't switched on yet.",
+  "custom_domain_needs_plan": "Custom domains come with a paid plan. Choose a plan, then come back here to connect your domain.",
+  "custom_domain_choose_plan": "Choose a plan",
   "custom_domain_hostname": "Your domain",
   "custom_domain_hint": "Use a subdomain you own, such as book.yoursite.com.",
   "custom_domain_connect": "Connect domain",

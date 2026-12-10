@@ -106,7 +106,12 @@ describe("PlanService", () => {
     it("keeps a comped account active long after the trial, with no plan", async () => {
       const r = compRepo("Yash@NightingaleSolution.com", []);
       const state = await new PlanService(r as never, true, comped).getState({ userId: 1 }, NOW);
-      expect(state).toMatchObject({ status: "ACTIVE", canAcceptBookings: true, trialEndsAt: null, comped: true });
+      expect(state).toMatchObject({
+        status: "ACTIVE",
+        canAcceptBookings: true,
+        trialEndsAt: null,
+        comped: true,
+      });
       expect(r.findByOwner).not.toHaveBeenCalled();
     });
 
@@ -147,6 +152,47 @@ describe("PlanService", () => {
       expect((await service.getState({ userId: 5 }, NOW)).status).toBe("EXPIRED");
       r.findUserVerifiedEmail.mockResolvedValue("x@notstudiko.app");
       expect((await service.getState({ userId: 5 }, NOW)).status).toBe("EXPIRED");
+    });
+  });
+  describe("hasPaidPlan", () => {
+    const paid = (row: Partial<Row> | null, createdAt?: Date) =>
+      new PlanService(repo(row, createdAt) as never, true).hasPaidPlan({ userId: 1 }, NOW);
+
+    it("is true when billing is off (the internal Scheduler)", async () => {
+      await expect(new PlanService(repo(null) as never, false).hasPaidPlan({ userId: 1 }, NOW)).resolves.toBe(
+        true
+      );
+    });
+
+    it("is true for an active plan", async () => {
+      await expect(paid({ status: "ACTIVE" })).resolves.toBe(true);
+    });
+
+    it("is false during the free trial", async () => {
+      await expect(paid(null)).resolves.toBe(false);
+      await expect(paid({ status: "TRIALING", trialEndsAt: new Date(NOW.getTime() + DAY) })).resolves.toBe(
+        false
+      );
+    });
+
+    it("is false once the trial ended or the plan was canceled", async () => {
+      await expect(paid(null, new Date(NOW.getTime() - 20 * DAY))).resolves.toBe(false);
+      await expect(paid({ status: "CANCELED" })).resolves.toBe(false);
+    });
+
+    it("counts a failed renewal only during its grace week", async () => {
+      await expect(
+        paid({ status: "PAST_DUE", currentPeriodEnd: new Date(NOW.getTime() - 3 * DAY) })
+      ).resolves.toBe(true);
+      await expect(
+        paid({ status: "PAST_DUE", currentPeriodEnd: new Date(NOW.getTime() - 8 * DAY) })
+      ).resolves.toBe(false);
+    });
+
+    it("is true for a comped account with no plan", async () => {
+      const r = { ...repo(null), findUserEmail: vi.fn(async () => "yash@example.com") };
+      const service = new PlanService(r as never, true, ["yash@example.com"], []);
+      await expect(service.hasPaidPlan({ userId: 1 }, NOW)).resolves.toBe(true);
     });
   });
 });
