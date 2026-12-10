@@ -30,7 +30,7 @@ export const createHandler = async ({ ctx, input }: CreateOptions) => {
     });
   }
 
-  const { webhookId: _webhookId, ...inputWithoutWebhookId } = input;
+  const { webhookId: _webhookId, teamId, ...inputWithoutWebhookId } = input;
   const webhookData: Prisma.WebhookCreateInput = {
     id: v4(),
     ...inputWithoutWebhookId,
@@ -39,7 +39,11 @@ export const createHandler = async ({ ctx, input }: CreateOptions) => {
     throw new TRPCError({ code: "UNAUTHORIZED" });
   }
 
-  if (!input.platform && !input.eventTypeId) {
+  // A team webhook belongs to the team alone. Mixing the teamId column with a user connect made
+  // Prisma reject every team webhook ("Failed to create webhook"); team access is checked in util.ts.
+  if (teamId) {
+    webhookData.team = { connect: { id: teamId } };
+  } else if (!input.platform && !input.eventTypeId) {
     webhookData.user = { connect: { id: user.id } };
   }
 
