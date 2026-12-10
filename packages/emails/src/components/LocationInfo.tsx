@@ -2,11 +2,12 @@ import type { TFunction } from "i18next";
 
 import { guessEventLocationType } from "@calcom/app-store/locations";
 import { getVideoCallUrlFromCalEvent } from "@calcom/lib/CalEventParser";
+import { getRondoHostUrl } from "@calcom/lib/rondoHostUrl";
 import type { CalendarEvent } from "@calcom/types/Calendar";
 
 import { Info } from "./Info";
 
-export function LocationInfo(props: { calEvent: CalendarEvent; t: TFunction }) {
+export function LocationInfo(props: { calEvent: CalendarEvent; t: TFunction; isOrganizer?: boolean }) {
   const { t } = props;
 
   // We would not be able to determine provider name for DefaultEventLocationTypes
@@ -20,6 +21,9 @@ export function LocationInfo(props: { calEvent: CalendarEvent; t: TFunction }) {
   }
 
   const isPhone = location?.startsWith("+");
+
+  // Calla Video on Rondo: the organizer also gets the host link, which signs them in and opens the room.
+  const hostUrl = props.isOrganizer ? getRondoHostUrl(meetingUrl) : null;
 
   // Because of location being a value here, we can determine the app that generated the location only for Dynamic Link based apps where the value is integrations:*
   // For static link based location apps, the value is that URL itself. So, it is not straightforward to determine the app that generated the location.
@@ -49,6 +53,14 @@ export function LocationInfo(props: { calEvent: CalendarEvent; t: TFunction }) {
                   {meetingUrl}
                 </a>
               </>
+              {hostUrl && (
+                <div>
+                  Your host link:{" "}
+                  <a href={hostUrl} title="Your host link" style={{ color: "#3E3E3E" }}>
+                    {hostUrl}
+                  </a>
+                </div>
+              )}
             </div>
           )
         }
