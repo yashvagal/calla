@@ -85,10 +85,13 @@ async function routeCustomDomain(req: NextRequest): Promise<NextResponse | null>
   const icon = customDomainIconFile(req.nextUrl.pathname);
   if (icon) {
     if (!icon.logoType) return new NextResponse("Not found", { status: 404 });
+    // A redirect, not a rewrite: the logo route reads the original URL's query, so a rewritten
+    // ?type= never reached it and these files came back as Calla's wordmark. Next sends a
+    // same-origin redirect as a relative Location, so it stays on the customer's host.
     const logo = req.nextUrl.clone();
     logo.pathname = "/api/logo";
     logo.search = `?type=${icon.logoType}`;
-    return NextResponse.rewrite(logo);
+    return NextResponse.redirect(logo, 307);
   }
   const path = customDomainPath(req.nextUrl.pathname, prefix);
   if (!path) return NextResponse.next();
