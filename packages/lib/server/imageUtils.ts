@@ -105,8 +105,10 @@ export async function resizeImage(params: {
   height?: number;
   quality?: number;
   contentType?: string;
+  // "contain" fits the whole image in the box on a transparent background instead of cropping it.
+  fit?: "cover" | "contain";
 }): Promise<{ buffer: Buffer; contentType: string }> {
-  const { buffer, width, height, quality = 100 } = params;
+  const { buffer, width, height, quality = 100, fit = "cover" } = params;
   let { contentType } = params;
 
   // Auto-detect content type if not provided
@@ -117,7 +119,11 @@ export async function resizeImage(params: {
   const transformer = sharp(buffer).rotate();
 
   if (height) {
-    transformer.resize(width, height);
+    transformer.resize(
+      width,
+      height,
+      fit === "contain" ? { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } } : undefined
+    );
   } else {
     transformer.resize(width, undefined, { withoutEnlargement: true });
   }

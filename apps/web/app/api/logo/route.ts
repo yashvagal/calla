@@ -1,3 +1,4 @@
+import dns from "node:dns/promises";
 import {
   ANDROID_CHROME_ICON_192,
   ANDROID_CHROME_ICON_256,
@@ -13,8 +14,15 @@ import {
   WEBAPP_URL,
 } from "@calcom/lib/constants";
 import logger from "@calcom/lib/logger";
-import { isTrustedInternalUrl, logBlockedSSRFAttempt, validateUrlForSSRF } from "@calcom/lib/ssrfProtection";
+import {
+  isBlockedHostname,
+  isPrivateIP,
+  isTrustedInternalUrl,
+  logBlockedSSRFAttempt,
+  validateUrlForSSRF,
+} from "@calcom/lib/ssrfProtection";
 import { buildLegacyRequest } from "@lib/buildLegacyCtx";
+import { cachedResolver, isFirstPartyHost } from "@lib/customDomains/customDomainRouting";
 import { defaultResponderForAppDir } from "app/api/defaultResponderForAppDir";
 import { cookies, headers } from "next/headers";
 import type { NextRequest } from "next/server";
@@ -119,7 +127,63 @@ const logoDefinitions: Record<LogoType, LogoTypeDefinition> = {
 };
 
 function isValidLogoType(type: string): type is LogoType {
-  return type in logoDefinitions;
+  return Object.prototype.hasOwnProperty.call(logoDefinitions, type);
+}
+
+// Tab and home-screen icons. On a customer's own domain these show the domain owner's logo; the
+// wordmark types stay Calla's.
+const ICON_TYPES = new Set<LogoType>([
+  "favicon-16",
+  "favicon-32",
+  "apple-touch-icon",
+  "mstile",
+  "android-chrome-192",
+  "android-chrome-256",
+]);
+
+const MAX_LOGO_BYTES = 5 * 1024 * 1024;
+
+const resolveCustomDomainLogo = cachedResolver(async (host) => {
+  const { getCustomDomainService } = await import("@calcom/features/custom-domains/lib/getCustomDomainService");
+  return getCustomDomainService().resolveLogoUrl(host);
+});
+
+// Uploaded logos are stored as paths on Calla (/api/avatar/<id>.png) and fetched from Calla itself.
+// Anything else must be a public HTTPS address: Calla counts as self-hosted, so the shared SSRF check
+// allows private addresses, and a domain owner's logo link must never reach the server's own network.
+const AVATAR_PATH = /^\/api\/avatar\/[\w-]+\.png$/;
+
+async function isPublicHttpsUrl(logo: string): Promise<boolean> {
+  let url: URL;
+  try {
+    url = new URL(logo);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || isBlockedHostname(url.hostname)) return false;
+  try {
+    const addresses = await dns.lookup(url.hostname.replace(/^\[|\]$/g, ""), { all: true });
+    return addresses.length > 0 && addresses.every(({ address }) => !isPrivateIP(address));
+  } catch {
+    return false;
+  }
+}
+
+async function safeLogoUrl(logo: string | null): Promise<string | null> {
+  if (!logo) return null;
+  if (AVATAR_PATH.test(logo)) return `${WEBAPP_URL}${logo}`;
+  if (logo.startsWith("data:image/")) return logo;
+  return (await isPublicHttpsUrl(logo)) ? logo : null;
+}
+
+async function getCustomDomainLogo(hostname: string, type: LogoType): Promise<string | null> {
+  if (!ICON_TYPES.has(type) || isFirstPartyHost(hostname)) return null;
+  try {
+    return await safeLogoUrl(await resolveCustomDomainLogo(removePort(hostname)));
+  } catch (error) {
+    if (error instanceof Error) log.warn("Custom domain logo lookup failed", error.message);
+    return null;
+  }
 }
 
 async function getTeamLogos(subdomain: string, isValidOrgDomain: boolean) {
@@ -197,10 +261,11 @@ async function getHandler(request: NextRequest) {
   const [subdomain] = domains;
   const teamLogos = await getTeamLogos(subdomain, isValidOrgDomain);
 
-  // Resolve all icon types to team logos, falling back to Cal.diy defaults.
+  // Resolve all icon types to the custom domain owner's or team's logo, falling back to Calla's.
   const type: LogoType = parsedQuery?.type && isValidLogoType(parsedQuery.type) ? parsedQuery.type : "logo";
   const logoDefinition = logoDefinitions[type];
-  const filteredLogo = teamLogos[logoDefinition.source] ?? logoDefinition.fallback;
+  const brandLogo = (await getCustomDomainLogo(hostname, type)) ?? teamLogos[logoDefinition.source];
+  let filteredLogo = brandLogo ?? logoDefinition.fallback;
 
   try {
     let response: Response;
@@ -215,30 +280,51 @@ async function getHandler(request: NextRequest) {
       if (!validation.isValid) {
         logBlockedSSRFAttempt(filteredLogo, validation.error || "Unknown", { subdomain });
         // Graceful degradation: use default logo instead of error
-        response = await fetch(logoDefinition.fallback);
+        filteredLogo = logoDefinition.fallback;
+        response = await fetch(filteredLogo);
       } else {
         response = await fetch(filteredLogo, {
+          // A redirect could point past the SSRF check, so it counts as a failed logo.
+          redirect: "manual",
           signal: AbortSignal.timeout(10000), // 10s conservative timeout
         });
       }
+    }
+
+    // A broken, non-image or oversized brand logo falls back to Calla's icon instead of a blank tab.
+    const declaredSize = Number(response.headers.get("content-length"));
+    if (
+      filteredLogo !== logoDefinition.fallback &&
+      (!response.ok ||
+        !(response.headers.get("content-type") ?? "").startsWith("image/") ||
+        declaredSize > MAX_LOGO_BYTES)
+    ) {
+      filteredLogo = logoDefinition.fallback;
+      response = await fetch(filteredLogo);
     }
 
     const arrayBuffer = await response.arrayBuffer();
     let buffer: Buffer = Buffer.from(arrayBuffer);
     let contentType = response.headers.get("content-type") || "image/png";
 
-    // Resize the team logos if needed
-    if (teamLogos[logoDefinition.source] && logoDefinition.w) {
-      const { resizeImage } = await import("@calcom/lib/server/imageUtils");
-      const { buffer: outBuffer, contentType: outContentType } = await resizeImage({
-        buffer,
-        width: logoDefinition.w,
-        height: logoDefinition.h,
-        quality: 100,
-        contentType,
-      });
-      buffer = outBuffer;
-      contentType = outContentType;
+    // Resize brand logos to the icon size; SVGs come out as PNG, which every browser accepts as an icon.
+    if (filteredLogo !== logoDefinition.fallback && logoDefinition.w && buffer.length <= MAX_LOGO_BYTES) {
+      try {
+        const { resizeImage } = await import("@calcom/lib/server/imageUtils");
+        const { buffer: outBuffer, contentType: outContentType } = await resizeImage({
+          buffer,
+          width: logoDefinition.w,
+          height: logoDefinition.h,
+          quality: 100,
+          // Always PNG, so the transparent padding around a non-square logo stays transparent.
+          contentType: "image/png",
+          fit: "contain",
+        });
+        buffer = outBuffer;
+        contentType = outContentType;
+      } catch (error) {
+        if (error instanceof Error) log.warn("Logo resize failed, serving it unresized", error.message);
+      }
     }
 
     // Create a new response with the image buffer

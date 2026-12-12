@@ -16,6 +16,8 @@ export interface CustomDomainTargetDto {
   hostname: string;
   username: string | null;
   teamSlug: string | null;
+  // The owner's own image: the team logo for a team domain, the profile photo for a personal one.
+  logoUrl: string | null;
 }
 
 const domainSelect = { id: true, hostname: true, status: true, cloudflareId: true, verifiedAt: true } as const;
@@ -38,10 +40,19 @@ export class CustomDomainRepository {
   async findActiveTarget(hostname: string): Promise<CustomDomainTargetDto | null> {
     const row = await this.prismaClient.customDomain.findFirst({
       where: { hostname, status: "ACTIVE" },
-      select: { hostname: true, user: { select: { username: true } }, team: { select: { slug: true } } },
+      select: {
+        hostname: true,
+        user: { select: { username: true, avatarUrl: true } },
+        team: { select: { slug: true, logoUrl: true } },
+      },
     });
     if (!row) return null;
-    return { hostname: row.hostname, username: row.user?.username ?? null, teamSlug: row.team?.slug ?? null };
+    return {
+      hostname: row.hostname,
+      username: row.user?.username ?? null,
+      teamSlug: row.team?.slug ?? null,
+      logoUrl: (row.team ? row.team.logoUrl : row.user?.avatarUrl) ?? null,
+    };
   }
 
   async findPendingOwners(limit: number): Promise<CustomDomainOwner[]> {

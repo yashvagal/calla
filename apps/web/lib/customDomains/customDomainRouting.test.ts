@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cachedResolver, customDomainPath, isFirstPartyHost } from "./customDomainRouting";
+import { cachedResolver, customDomainIconFile, customDomainPath, isFirstPartyHost } from "./customDomainRouting";
 
 describe("isFirstPartyHost", () => {
   it("treats Calla's own and internal hosts as first party", () => {
@@ -28,6 +28,17 @@ describe("customDomainPath", () => {
     expect(customDomainPath("/booking/abc123", "/yash")).toBeNull();
     expect(customDomainPath("/favicon.ico", "/yash")).toBeNull();
     expect(customDomainPath("/yash/intro", "/yash")).toBeNull();
+  });
+});
+
+describe("customDomainIconFile", () => {
+  it("sends fixed-name icon files to the owner's logo and drops Calla's mask shape", () => {
+    expect(customDomainIconFile("/favicon.ico")).toEqual({ logoType: "favicon-32" });
+    expect(customDomainIconFile("/apple-touch-icon.png")).toEqual({ logoType: "apple-touch-icon" });
+    expect(customDomainIconFile("/safari-pinned-tab.svg")).toEqual({ logoType: null });
+    expect(customDomainIconFile("/logo.png")).toBeNull();
+    expect(customDomainIconFile("/intro")).toBeNull();
+    expect(customDomainIconFile("/constructor")).toBeNull();
   });
 });
 

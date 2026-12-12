@@ -162,4 +162,12 @@ export class CustomDomainService {
     if (target.teamSlug) return `/team/${target.teamSlug}`;
     return null;
   }
+
+  // Image a verified custom hostname uses as its favicon, or null to keep Calla's own icon.
+  async resolveLogoUrl(host: string): Promise<string | null> {
+    const hostname = normalizeHostname(host);
+    if (!hostname) return null;
+    const target = await this.repository.findActiveTarget(hostname);
+    return target?.logoUrl?.trim() || null;
+  }
 }

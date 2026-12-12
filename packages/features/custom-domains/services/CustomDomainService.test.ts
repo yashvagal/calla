@@ -152,8 +152,8 @@ describe("CustomDomainService", () => {
 
   it("maps a verified host to the owner's booking path, and nothing else", async () => {
     const repo = fakeRepo([
-      { id: 1, owner: me, hostname: "book.acme.com", status: "ACTIVE", cloudflareId: "a", verifiedAt: null, target: { hostname: "book.acme.com", username: "yash", teamSlug: null } },
-      { id: 2, owner: { teamId: 3 }, hostname: "team.acme.com", status: "ACTIVE", cloudflareId: "b", verifiedAt: null, target: { hostname: "team.acme.com", username: null, teamSlug: "nightingale" } },
+      { id: 1, owner: me, hostname: "book.acme.com", status: "ACTIVE", cloudflareId: "a", verifiedAt: null, target: { hostname: "book.acme.com", username: "yash", teamSlug: null, logoUrl: null } },
+      { id: 2, owner: { teamId: 3 }, hostname: "team.acme.com", status: "ACTIVE", cloudflareId: "b", verifiedAt: null, target: { hostname: "team.acme.com", username: null, teamSlug: "nightingale", logoUrl: "https://example.com/mark.png" } },
       { id: 3, owner: { userId: 9 }, hostname: "wait.acme.com", status: "PENDING", cloudflareId: "c", verifiedAt: null },
     ]);
     const svc = service(repo);
@@ -161,6 +161,19 @@ describe("CustomDomainService", () => {
     expect(await svc.resolvePathPrefix("team.acme.com")).toBe("/team/nightingale");
     expect(await svc.resolvePathPrefix("wait.acme.com")).toBeNull();
     expect(await svc.resolvePathPrefix("calla.studiko.app")).toBeNull();
+  });
+
+  it("gives a verified host its owner's logo for the favicon, and nothing for others", async () => {
+    const repo = fakeRepo([
+      { id: 1, owner: me, hostname: "book.acme.com", status: "ACTIVE", cloudflareId: "a", verifiedAt: null, target: { hostname: "book.acme.com", username: "yash", teamSlug: null, logoUrl: " " } },
+      { id: 2, owner: { teamId: 3 }, hostname: "team.acme.com", status: "ACTIVE", cloudflareId: "b", verifiedAt: null, target: { hostname: "team.acme.com", username: null, teamSlug: "nightingale", logoUrl: "https://example.com/mark.png" } },
+      { id: 3, owner: { teamId: 4 }, hostname: "wait.acme.com", status: "PENDING", cloudflareId: "c", verifiedAt: null, target: { hostname: "wait.acme.com", username: null, teamSlug: "w", logoUrl: "https://example.com/w.png" } },
+    ]);
+    const svc = service(repo);
+    expect(await svc.resolveLogoUrl("Team.Acme.com")).toBe("https://example.com/mark.png");
+    expect(await svc.resolveLogoUrl("book.acme.com")).toBeNull();
+    expect(await svc.resolveLogoUrl("wait.acme.com")).toBeNull();
+    expect(await svc.resolveLogoUrl("unknown.acme.com")).toBeNull();
   });
 
   it("re-checks pending domains in the background and counts the ones that went live", async () => {

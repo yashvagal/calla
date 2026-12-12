@@ -20,6 +20,20 @@ export function customDomainPath(pathname: string, prefix: string): string | nul
   return pathname === "/" ? prefix : `${prefix}${pathname}`;
 }
 
+// Icon files browsers ask for by fixed name. On a custom domain they are served by /api/logo, which
+// uses the domain owner's logo, so the tab shows their mark instead of Calla's. Calla's Safari mask
+// shape has no stand-in, so it is left out and Safari uses the favicon.
+const ICON_FILES: Record<string, string | null> = {
+  "/favicon.ico": "favicon-32",
+  "/apple-touch-icon.png": "apple-touch-icon",
+  "/apple-touch-icon-precomposed.png": "apple-touch-icon",
+  "/safari-pinned-tab.svg": null,
+};
+
+export function customDomainIconFile(pathname: string): { logoType: string | null } | null {
+  return Object.prototype.hasOwnProperty.call(ICON_FILES, pathname) ? { logoType: ICON_FILES[pathname] } : null;
+}
+
 type Resolver = (host: string) => Promise<string | null>;
 
 // Small in-process cache so a booking page's burst of requests costs one database lookup.

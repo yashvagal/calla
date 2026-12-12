@@ -1,6 +1,7 @@
 import process from "node:process";
 import {
   cachedResolver,
+  customDomainIconFile,
   customDomainPath,
   isFirstPartyHost,
 } from "@lib/customDomains/customDomainRouting";
@@ -81,6 +82,14 @@ async function routeCustomDomain(req: NextRequest): Promise<NextResponse | null>
   if (isFirstPartyHost(host)) return null;
   const prefix = host ? await resolveCustomDomain(host) : null;
   if (!prefix) return new NextResponse("Not found", { status: 404 });
+  const icon = customDomainIconFile(req.nextUrl.pathname);
+  if (icon) {
+    if (!icon.logoType) return new NextResponse("Not found", { status: 404 });
+    const logo = req.nextUrl.clone();
+    logo.pathname = "/api/logo";
+    logo.search = `?type=${icon.logoType}`;
+    return NextResponse.rewrite(logo);
+  }
   const path = customDomainPath(req.nextUrl.pathname, prefix);
   if (!path) return NextResponse.next();
   const target = req.nextUrl.clone();
