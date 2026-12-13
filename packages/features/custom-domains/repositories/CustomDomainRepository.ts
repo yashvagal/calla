@@ -82,6 +82,12 @@ export class CustomDomainRepository {
     };
   }
 
+  // Cancellations and reminders build their event without the team, so team events are found from the event type.
+  async findEventTypeTeamId(eventTypeId: number): Promise<number | null> {
+    const row = await this.prismaClient.eventType.findUnique({ where: { id: eventTypeId }, select: { teamId: true } });
+    return row?.teamId ?? null;
+  }
+
   async findPendingOwners(limit: number): Promise<CustomDomainOwner[]> {
     const rows = await this.prismaClient.customDomain.findMany({
       where: { status: "PENDING" },

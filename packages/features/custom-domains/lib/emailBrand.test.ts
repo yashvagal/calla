@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CustomDomainBrandingDto } from "../repositories/CustomDomainRepository";
-import { buildEmailBrand, FALLBACK_BRAND_COLOR, readableBrandColor, senderDomainFor } from "./emailBrand";
+import {
+  buildEmailBrand,
+  FALLBACK_BRAND_COLOR,
+  getEmailBrandForEvent,
+  readableBrandColor,
+  senderDomainFor,
+} from "./emailBrand";
 
 const nightingale: CustomDomainBrandingDto = {
   hostname: "book.nightingalesolution.com",
@@ -73,5 +79,28 @@ describe("buildEmailBrand", () => {
     expect(brand?.logoUrl).toBeNull();
     expect(brand?.color).toBe(FALLBACK_BRAND_COLOR);
     expect(d.readLogoColor).not.toHaveBeenCalled();
+  });
+});
+
+describe("getEmailBrandForEvent", () => {
+  it("finds a team event's branding from its event type when the event carries no team", async () => {
+    const repository = {
+      findEventTypeTeamId: vi.fn(async () => 42),
+      findActiveBranding: vi.fn(async () => null),
+    };
+    await getEmailBrandForEvent({ organizer: { id: 7 }, eventTypeId: 5 }, repository);
+    expect(repository.findEventTypeTeamId).toHaveBeenCalledWith(5);
+    expect(repository.findActiveBranding).toHaveBeenCalledWith({ teamId: 42 });
+  });
+
+  it("uses the organizer for a personal event and never throws", async () => {
+    const repository = {
+      findEventTypeTeamId: vi.fn(async () => null),
+      findActiveBranding: vi.fn(async () => {
+        throw new Error("db down");
+      }),
+    };
+    expect(await getEmailBrandForEvent({ organizer: { id: 8 }, eventTypeId: 6 }, repository)).toBeNull();
+    expect(repository.findActiveBranding).toHaveBeenCalledWith({ userId: 8 });
   });
 });

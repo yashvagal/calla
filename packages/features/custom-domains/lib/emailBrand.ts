@@ -97,21 +97,28 @@ export async function buildEmailBrand(
 const cache = new Map<string, { value: EmailBrand | null; expires: number }>();
 
 /** Branding for an event's emails: the team's for a team event, otherwise the organizer's. Never throws. */
-export async function getEmailBrandForEvent(calEvent: {
-  team?: { id: number } | null;
-  organizer: { id?: number };
-}): Promise<EmailBrand | null> {
-  const owner: CustomDomainOwner | null = calEvent.team?.id
-    ? { teamId: calEvent.team.id }
-    : calEvent.organizer.id
-      ? { userId: calEvent.organizer.id }
-      : null;
-  if (!owner) return null;
-  const key = "teamId" in owner ? `team:${owner.teamId}` : `user:${owner.userId}`;
-  const hit = cache.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value;
+export async function getEmailBrandForEvent(
+  calEvent: {
+    team?: { id: number } | null;
+    organizer: { id?: number };
+    eventTypeId?: number | null;
+  },
+  repository: Pick<CustomDomainRepository, "findEventTypeTeamId" | "findActiveBranding"> = new CustomDomainRepository()
+): Promise<EmailBrand | null> {
   try {
-    const value = await buildEmailBrand(owner);
+    let teamId = calEvent.team?.id ?? null;
+    // Some flows (cancellations, for one) leave the team off the event; the event type still knows it.
+    if (!teamId && calEvent.eventTypeId) teamId = await repository.findEventTypeTeamId(calEvent.eventTypeId);
+    const owner: CustomDomainOwner | null = teamId
+      ? { teamId }
+      : calEvent.organizer.id
+        ? { userId: calEvent.organizer.id }
+        : null;
+    if (!owner) return null;
+    const key = "teamId" in owner ? `team:${owner.teamId}` : `user:${owner.userId}`;
+    const hit = cache.get(key);
+    if (hit && hit.expires > Date.now()) return hit.value;
+    const value = await buildEmailBrand(owner, { repository });
     if (cache.size >= 500) cache.delete(cache.keys().next().value as string);
     cache.set(key, { value, expires: Date.now() + CACHE_MS });
     return value;
