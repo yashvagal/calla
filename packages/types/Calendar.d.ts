@@ -160,8 +160,22 @@ export interface ExistingRecurringEvent {
   recurringEventId: string;
 }
 
+// A paid account's own look for booking emails, set from its custom domain (book.acme.com).
+export interface EmailBrand {
+  name: string;
+  hostname: string;
+  // https://<hostname>; manage links in the email point here instead of Calla.
+  bookerUrl: string;
+  logoUrl: string | null;
+  color: string;
+  // calendar@acme.com once acme.com is set up to send; otherwise Calla's address with the brand's name.
+  fromAddress: string | null;
+}
+
 // If modifying this interface, probably should update builders/calendarEvent files
 export interface CalendarEvent {
+  // Set by the booking emails themselves just before sending; never stored.
+  brand?: EmailBrand | null;
   // Instead of sending this per event.
   // TODO: Links sent in email should be validated and automatically redirected to org domain or regular app. It would be a much cleaner way. Maybe use existing /api/link endpoint
   bookerUrl?: string;
