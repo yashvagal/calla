@@ -38,6 +38,15 @@ export default class OrganizerScheduledEmail extends BaseEmail {
     this.attendee = input.attendee;
   }
 
+  // Paid accounts with a custom domain get their own logo, color, name and links in booking emails.
+  protected async loadBrand(): Promise<void> {
+    const { getEmailBrandForEvent } = await import("@calcom/features/custom-domains/lib/emailBrand");
+    const brand = await getEmailBrandForEvent(this.calEvent);
+    if (!brand) return;
+    this.brand = brand;
+    this.calEvent = { ...this.calEvent, brand, bookerUrl: brand.bookerUrl };
+  }
+
   protected async getNodeMailerPayload(): Promise<Record<string, unknown>> {
     const clonedCalEvent = cloneDeep(this.calEvent);
     const toAddresses = [this.teamMember?.email || this.calEvent.organizer.email];

@@ -3,12 +3,15 @@ import { z } from "zod";
 
 import dayjs from "@calcom/dayjs";
 import { FeaturesRepository } from "@calcom/features/flags/features.repository";
+import { APP_NAME, EMAIL_FROM_NAME } from "@calcom/lib/constants";
 import isSmsCalEmail from "@calcom/lib/isSmsCalEmail";
 import { serverConfig } from "@calcom/lib/serverConfig";
 import { getServerErrorFromUnknown } from "@calcom/lib/server/getServerErrorFromUnknown";
 import { setTestEmail } from "@calcom/lib/testEmails";
 import { prisma } from "@calcom/prisma";
+import type { EmailBrand } from "@calcom/types/Calendar";
 
+import { brandedFrom } from "../lib/brandedFrom";
 import { sanitizeDisplayName } from "../lib/sanitizeDisplayName";
 
 export default class BaseEmail {
@@ -29,6 +32,13 @@ export default class BaseEmail {
   protected async getNodeMailerPayload(): Promise<Record<string, unknown>> {
     return {};
   }
+
+  // A paid account's own look (logo, color, name, sending address) from its custom domain. Booking emails
+  // load it in loadBrand; every other email stays Calla's.
+  protected brand: EmailBrand | null = null;
+
+  protected async loadBrand(): Promise<void> {}
+
   public async sendEmail() {
     const featuresRepository = new FeaturesRepository(prisma);
     const emailsDisabled = await featuresRepository.checkIfFeatureIsEnabledGlobally("emails");
@@ -48,9 +58,20 @@ export default class BaseEmail {
       return new Promise((r) => r("Skipped sendEmail for Unit Tests"));
     }
 
+    try {
+      await this.loadBrand();
+    } catch (error) {
+      // Branding never stops an email: it goes out as Calla's instead.
+      this.brand = null;
+      console.warn(`${this.name}_BRAND_ERROR`, error instanceof Error ? error.message : error);
+    }
+
     const payload = await this.getNodeMailerPayload();
 
-    const from = "from" in payload ? (payload.from as string) : "";
+    const from = brandedFrom("from" in payload ? (payload.from as string) : "", this.brand, [
+      EMAIL_FROM_NAME,
+      APP_NAME,
+    ]);
     const to = "to" in payload ? (payload.to as string) : "";
 
     if (isSmsCalEmail(to)) {

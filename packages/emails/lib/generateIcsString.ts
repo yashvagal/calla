@@ -4,7 +4,7 @@ import { createEvent } from "ics";
 import { RRule } from "rrule";
 
 import { getRichDescription } from "@calcom/lib/CalEventParser";
-import { getVideoCallUrlFromCalEvent } from "@calcom/lib/CalEventParser";
+import { getProviderName, getVideoCallUrlFromCalEvent } from "@calcom/lib/CalEventParser";
 import { APP_NAME, ORGANIZER_EMAIL_EXEMPT_DOMAINS, WEBAPP_URL } from "@calcom/lib/constants";
 import { ErrorCode } from "@calcom/lib/errorCodes";
 import { ErrorWithCode } from "@calcom/lib/errors";
@@ -58,7 +58,13 @@ const generateIcsString = ({
   partstat?: ParticipationStatus;
   t?: TFunction;
 }): string | undefined => {
-  const location = getVideoCallUrlFromCalEvent(event) || event.location;
+  // An app location with no room link (a cancellation, for example) shows the app's name, never
+  // "integrations:daily". With RONDO_URL set, the daily-video app books Rondo rooms.
+  const appName = (location: string) =>
+    location === "integrations:daily" && process.env.RONDO_URL ? "Rondo" : getProviderName(location);
+  const location =
+    getVideoCallUrlFromCalEvent(event) ||
+    (event.location?.startsWith("integrations:") ? appName(event.location) : event.location);
 
   // Taking care of recurrence rule
   let recurrenceRule: string | undefined;

@@ -1,6 +1,8 @@
 /* eslint-disable @next/next/no-head-element */
+import type { EmailBrand } from "@calcom/types/Calendar";
 import BaseTable from "./BaseTable";
 import EmailBodyLogo from "./EmailBodyLogo";
+import { EmailBrandFooter, EmailBrandHeader } from "./EmailBrand";
 import EmailHead from "./EmailHead";
 import EmailScheduledBodyHeaderContent from "./EmailScheduledBodyHeaderContent";
 import EmailSchedulingBodyDivider from "./EmailSchedulingBodyDivider";
@@ -24,7 +26,10 @@ export const BaseEmailHtml = (props: {
   subtitle?: React.ReactNode | string;
   headerType?: BodyHeadType;
   hideLogo?: boolean;
+  // A paid account's own logo, color and name from its custom domain, in place of Calla's.
+  brand?: EmailBrand | null;
 }) => {
+  const { brand } = props;
   return (
     <Html>
       <EmailHead title={props.subject} />
@@ -33,28 +38,33 @@ export const BaseEmailHtml = (props: {
           <RawHtml
             html={`<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" class="" style="width:600px;" width="600" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
           />
-          <div style={{ margin: "0px auto", maxWidth: 600 }}>
-            <Row align="center" border="0" style={{ width: "100%" }}>
-              <td
-                style={{
-                  direction: "ltr",
-                  fontSize: "0px",
-                  padding: "0px",
-                  paddingTop: "40px",
-                  textAlign: "center",
-                }}>
-                <RawHtml
-                  html={`<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr></tr></table><![endif]-->`}
-                />
-              </td>
-            </Row>
-          </div>
+          {brand ? (
+            <EmailBrandHeader brand={brand} />
+          ) : (
+            <div style={{ margin: "0px auto", maxWidth: 600 }}>
+              <Row align="center" border="0" style={{ width: "100%" }}>
+                <td
+                  style={{
+                    direction: "ltr",
+                    fontSize: "0px",
+                    padding: "0px",
+                    paddingTop: "40px",
+                    textAlign: "center",
+                  }}>
+                  <RawHtml
+                    html={`<!--[if mso | IE]><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr></tr></table><![endif]-->`}
+                  />
+                </td>
+              </Row>
+            </div>
+          )}
           <div
             style={{
               margin: "0px auto",
               maxWidth: 600,
               borderRadius: "8px",
               border: "1px solid #E5E7EB",
+              ...(brand && { borderTop: `4px solid ${brand.color}` }),
               padding: "2px",
               backgroundColor: "#FFFFFF",
             }}>
@@ -197,7 +207,11 @@ export const BaseEmailHtml = (props: {
               </Row>
             </div>
           </div>
-          {!Boolean(props.hideLogo) && <EmailBodyLogo />}
+          {brand ? (
+            <EmailBrandFooter brand={brand} hideCalla={Boolean(props.hideLogo)} />
+          ) : (
+            !Boolean(props.hideLogo) && <EmailBodyLogo />
+          )}
           <RawHtml html="<!--[if mso | IE]></td></tr></table><![endif]-->" />
         </div>
       </body>

@@ -20,6 +20,14 @@ export interface CustomDomainTargetDto {
   logoUrl: string | null;
 }
 
+// What a branded booking email needs from the domain's owner.
+export interface CustomDomainBrandingDto {
+  hostname: string;
+  name: string | null;
+  logoUrl: string | null;
+  brandColor: string | null;
+}
+
 const domainSelect = { id: true, hostname: true, status: true, cloudflareId: true, verifiedAt: true } as const;
 
 function ownerWhere(owner: CustomDomainOwner) {
@@ -52,6 +60,25 @@ export class CustomDomainRepository {
       username: row.user?.username ?? null,
       teamSlug: row.team?.slug ?? null,
       logoUrl: (row.team ? row.team.logoUrl : row.user?.avatarUrl) ?? null,
+    };
+  }
+
+  async findActiveBranding(owner: CustomDomainOwner): Promise<CustomDomainBrandingDto | null> {
+    const row = await this.prismaClient.customDomain.findFirst({
+      where: { ...ownerWhere(owner), status: "ACTIVE" },
+      select: {
+        hostname: true,
+        user: { select: { name: true, avatarUrl: true, brandColor: true } },
+        team: { select: { name: true, logoUrl: true, brandColor: true } },
+      },
+    });
+    if (!row) return null;
+    const source = row.team ?? row.user;
+    return {
+      hostname: row.hostname,
+      name: source?.name ?? null,
+      logoUrl: (row.team ? row.team.logoUrl : row.user?.avatarUrl) ?? null,
+      brandColor: source?.brandColor ?? null,
     };
   }
 
