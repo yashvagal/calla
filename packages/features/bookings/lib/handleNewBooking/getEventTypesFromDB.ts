@@ -42,6 +42,7 @@ const getEventTypesFromDBSelect = {
     select: {
       id: true,
       name: true,
+      slug: true,
       parentId: true,
       bookingLimits: true,
       includeManagedEventsInLimits: true,
