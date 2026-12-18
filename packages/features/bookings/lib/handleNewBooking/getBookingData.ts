@@ -7,6 +7,7 @@ import type { EventTypeCustomInput } from "@calcom/prisma/client";
 import type z from "zod";
 import { bookingCreateSchemaLegacyPropsForApi } from "../bookingCreateBodySchema";
 import type { TgetBookingDataSchema } from "../getBookingDataSchema";
+import { alwaysInviteEmails } from "./alwaysInvite";
 import type { getEventTypeResponse } from "./getEventTypesFromDB";
 import { handleCustomInputs } from "./handleCustomInputs";
 
@@ -76,12 +77,19 @@ const _getBookingData = async <T extends z.ZodType>({
     }
   }
 
+  const bookerGuests: string[] = responses.guests ? responses.guests : [];
+  // Guests the team invites to every booking (CALLA_TEAM_ALWAYS_INVITE), so the invite also lands on another
+  // calendar of theirs. Seated events skip it: each seat is one booker.
+  const teamGuests = eventType.seatsPerTimeSlot
+    ? []
+    : alwaysInviteEmails(eventType.team?.slug, [responses.email, ...bookerGuests]);
+
   return {
     ...parsedBody,
     name: responses.name,
     email: responses.email,
     attendeePhoneNumber: responses.attendeePhoneNumber,
-    guests: responses.guests ? responses.guests : [],
+    guests: [...bookerGuests, ...teamGuests],
     location: locationValue,
     smsReminderNumber: responses.smsReminderNumber,
     notes: responses.notes || "",
