@@ -17,7 +17,7 @@ export function parseAlwaysInvite(raw: string | undefined): Map<string, string[]
       .split("+")
       .map((email) => email.trim().toLowerCase())
       .filter((email) => EMAIL.test(email));
-    if (valid.length) byTeam.set(key, [...new Set([...(byTeam.get(key) ?? []), ...valid])]);
+    if (valid.length) byTeam.set(key, Array.from(new Set([...(byTeam.get(key) ?? []), ...valid])));
   }
   return byTeam;
 }
